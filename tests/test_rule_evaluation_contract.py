@@ -99,6 +99,55 @@ def _kv_006_client(include_fail: bool) -> MockAzureClient:
     return MockAzureClient().set_key_vaults(vaults)
 
 
+def _kv_vault(name: str, **props: Any) -> Any:
+    return make_resource(
+        id=f"{_SCOPE}/resourceGroups/rg/providers/Microsoft.KeyVault/vaults/{name}",
+        name=name,
+        location="eastus",
+        properties=make_resource(**props),
+    )
+
+
+def _kv_001_client(include_fail: bool) -> MockAzureClient:
+    vaults = [_kv_vault("kv-sd-on", enable_soft_delete=True)]
+    if include_fail:
+        vaults.append(_kv_vault("kv-sd-off", enable_soft_delete=False))
+    return MockAzureClient().set_key_vaults(vaults)
+
+
+def _kv_002_client(include_fail: bool) -> MockAzureClient:
+    vaults = [_kv_vault("kv-private", public_network_access="Disabled", private_endpoint_connections=[])]
+    if include_fail:
+        vaults.append(_kv_vault("kv-public", public_network_access="Enabled", private_endpoint_connections=[]))
+    return MockAzureClient().set_key_vaults(vaults)
+
+
+def _kv_003_client(include_fail: bool) -> MockAzureClient:
+    on = _kv_vault("kv-diag-on")
+    client = MockAzureClient().set_diagnostic_settings(on.id, True)
+    vaults = [on]
+    if include_fail:
+        off = _kv_vault("kv-diag-off")
+        client.set_diagnostic_settings(off.id, False)
+        vaults.append(off)
+    return client.set_key_vaults(vaults)
+
+
+def _kv_004_client(include_fail: bool) -> MockAzureClient:
+    vaults = [_kv_vault("kv-pp-on", enable_purge_protection=True)]
+    if include_fail:
+        vaults.append(_kv_vault("kv-pp-off", enable_purge_protection=False))
+    return MockAzureClient().set_key_vaults(vaults)
+
+
+def _kv_005_client(include_fail: bool) -> MockAzureClient:
+    now = datetime.now(timezone.utc)
+    certs = [make_resource(name="cert-fresh", expires_on=now + timedelta(days=200), policy=None)]
+    if include_fail:
+        certs.append(make_resource(name="cert-expiring", expires_on=now + timedelta(days=10), policy=None))
+    return MockAzureClient().set_key_vaults([_kv_vault("kv-certs")]).set_key_vault_certificates("kv-certs", certs)
+
+
 def _storage_client(include_fail: bool) -> MockAzureClient:
     """A compliant account for every AZ-STOR rule, plus a non-compliant one
     when ``include_fail`` is set."""
@@ -496,6 +545,26 @@ FIXTURES: Dict[str, ContractFixture] = {
     "AZ-DB-008": ContractFixture(
         passing=lambda: _db_008_fixture("1.2"),
         failing=lambda: _db_008_fixture("1.0"),
+    ),
+    "AZ-KV-001": ContractFixture(
+        passing=lambda: _kv_001_client(include_fail=False),
+        failing=lambda: _kv_001_client(include_fail=True),
+    ),
+    "AZ-KV-002": ContractFixture(
+        passing=lambda: _kv_002_client(include_fail=False),
+        failing=lambda: _kv_002_client(include_fail=True),
+    ),
+    "AZ-KV-003": ContractFixture(
+        passing=lambda: _kv_003_client(include_fail=False),
+        failing=lambda: _kv_003_client(include_fail=True),
+    ),
+    "AZ-KV-004": ContractFixture(
+        passing=lambda: _kv_004_client(include_fail=False),
+        failing=lambda: _kv_004_client(include_fail=True),
+    ),
+    "AZ-KV-005": ContractFixture(
+        passing=lambda: _kv_005_client(include_fail=False),
+        failing=lambda: _kv_005_client(include_fail=True),
     ),
     "AZ-KV-006": ContractFixture(
         passing=lambda: _kv_006_client(include_fail=False),
